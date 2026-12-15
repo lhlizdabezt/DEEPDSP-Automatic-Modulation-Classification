@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image
 from pypdf import PdfReader
+from compare_predictions import compare
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,8 @@ def check_inventory() -> dict[str, int]:
     ]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
     require(not missing, f"Missing required files: {missing}")
-    files = relative_files()
+    # Exclude the output itself so a clean checkout and a second run agree.
+    files = [p for p in relative_files() if p != Path("qa/validation-report.json")]
     forbidden = [path for path in files if any(part in {".venv", "__pycache__", ".playwright-cli", "tmp"} for part in path.parts)]
     require(not forbidden, f"Forbidden generated files: {forbidden}")
     oversized = [(path, (ROOT / path).stat().st_size) for path in files if (ROOT / path).stat().st_size > 25_000_000]
@@ -83,7 +85,7 @@ def check_notebook() -> dict[str, int]:
     return {"cells": len(cells), "code_cells": len(code), "executed": len(executed), "errors": len(errors), "png_outputs": len(png_outputs)}
 
 
-def check_metrics() -> dict[str, float | int]:
+def check_metrics() -> dict[str, object]:
     metrics = json.loads((ROOT / "results" / "metrics.json").read_text(encoding="utf-8"))
     actual = {
         "rf_accuracy": metrics["rf"]["accuracy"],
@@ -100,9 +102,9 @@ def check_metrics() -> dict[str, float | int]:
     with (ROOT / "results" / "test_predictions.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     require(len(rows) == 1320, f"Expected 1320 test predictions, found {len(rows)}")
-    measured = sum(row["hybrid_prediction"] == row["true_label"] for row in rows) / len(rows)
-    require(abs(measured - actual["hybrid_accuracy"]) < 1e-12, "CSV predictions disagree with metrics JSON")
-    return {**actual, "test_rows": len(rows)}
+    paired = compare(rows, metrics)
+    require((paired["hybrid_only"], paired["cnn_only"]) == (60, 38), "Paired decisions changed")
+    return {**actual, "test_rows": len(rows), "paired_comparison": paired}
 
 
 def check_report() -> dict[str, object]:

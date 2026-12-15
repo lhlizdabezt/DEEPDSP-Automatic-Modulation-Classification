@@ -17,7 +17,7 @@ Automatic modulation classification using digital signal processing, machine lea
 
 </div>
 
-DEEPDSP-AMC classifies six digital modulation formats from short complex baseband frames. It compares an interpretable Random Forest trained on 18 DSP features with a compact 1D convolutional neural network, then combines their posterior probabilities using a validation-selected weight.
+DEEPDSP-AMC identifies six modulation formats from short segments of a simulated radio signal. A random forest uses 18 signal features. A one-dimensional convolutional neural network (CNN) learns from samples. The combined classifier averages their predicted probabilities using weights selected on a separate validation set.
 
 > [!IMPORTANT]
 > The dataset is synthetic and controlled. The reported results do not claim validation on SDR captures, live radio hardware, or field channels.
@@ -26,7 +26,7 @@ DEEPDSP-AMC classifies six digital modulation formats from short complex baseban
 
 | Field | Verified value |
 |---|---|
-| Student | Luong Hai Long, 22207056 |
+| Student | Luong Hai Long |
 | Program | Electronics and Telecommunications |
 | Institution | VNUHCM-University of Science |
 | Course | Digital Signal Processing Laboratory |
@@ -63,6 +63,17 @@ All values below come from the fixed 1,320-frame test split. The fusion coeffici
 | Hybrid | **73.48%** | **73.40%** | CNN weight `0.55` |
 
 The hybrid reaches 90.00% accuracy at 9 dB and 93.33% at 15 dB and 18 dB. At -12 dB, accuracy falls to 28.33%, which makes the low-SNR limitation explicit.
+
+### Which predictions changed?
+
+The CNN classified 948 frames correctly. The combined model classified 970 correctly. It recovered 60 CNN errors but missed 38 frames the CNN had classified correctly. The net gain was **22 of 1,320 frames**, or **1.67 percentage points** calculated before rounding.
+
+| CNN prediction | Hybrid correct | Hybrid incorrect |
+| --- | ---: | ---: |
+| Correct | 910 | 38 |
+| Incorrect | 60 | 312 |
+
+Run `python qa/compare_predictions.py` from the repository root with Python 3.10 or later. It needs no extra packages. The [script](qa/compare_predictions.py) reads the [saved predictions](results/test_predictions.csv), checks frame IDs and the 66 class and signal-to-noise ratio (SNR) groups, and recomputes accuracy and macro F1 for all three models. It also checks the combined model at each SNR against the [recorded metrics](results/metrics.json). This comparison uses one fixed synthetic test split.
 
 <table>
   <tr>
@@ -121,28 +132,29 @@ Training is CPU-compatible. The released run used Python 3.14.3 and PyTorch 2.11
 | `assets/readme/` | English figures and interface capture used here |
 | `report/` | Typst source for the submitted academic report |
 | `reports/` | Final 44-page A4 report PDF |
-| `qa/` | Deterministic repository and release checks |
+| `qa/` | Frame comparison and repository checks |
 | `docs/` | Video metadata, demonstration script, and supporting guidance |
 
 Course-submission artifacts retain their original language and formatting to preserve provenance. Public documentation, the app interface, repository metadata, and release notes use US English.
 
 ## Validation
 
-Run the repository gate before citing or releasing results:
+To check the published notebook, report, models, and figures, run the following commands from the repository root.
 
 ```powershell
 py -3.14 -m pip install pypdf pillow
-py -3.14 qa\validate_repository.py
+py -3.14 -B qa\test_comparison.py -v
+py -3.14 -B qa\validate_repository.py
 ```
 
-The gate checks notebook execution state, embedded outputs, fixed metrics, report pagination and text extraction, figure integrity, model packaging, source markers for live inference, banner safety, file-size limits, and repository hygiene. The original submission additionally passed a 44-page visual/report audit and the Moodle 20 MB package limits.
+The validator checks notebook execution state, embedded outputs, fixed metrics, report pagination and text extraction, figure integrity, model packaging, source markers for live inference, banner safety, file-size limits, and repository hygiene. It also compares all three classifiers on the same 1,320 frames.
 
 ## Limitations and next work
 
 - Controlled simulation cannot reproduce every oscillator, converter, antenna, interference, clipping, DC-offset, and time-varying channel effect.
 - QPSK and 8PSK remain difficult at low SNR under phase and frequency disturbance.
 - Per-SNR values use finite test strata and should not be treated as confidence-bounded field estimates.
-- The next meaningful experiment is a locked-protocol evaluation on labeled RTL-SDR or USRP captures, followed by calibration and domain-shift analysis.
+- A future test could use labeled RTL-SDR or USRP captures with the model weights and decision rules fixed in advance.
 
 ## Frequently asked questions
 

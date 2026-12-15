@@ -28,7 +28,9 @@ jobs:
         run: python -m pip install --disable-pip-version-check pillow==11.3.0 pypdf==6.0.0
 
       - name: Run publication gate
-        run: python qa/validate_repository.py
+        run: |
+          python -B qa/test_comparison.py -v
+          python -B qa/validate_repository.py
 
       - name: Upload validation report
         if: always()

@@ -1,8 +1,8 @@
 {
   "status": "PASS",
   "inventory": {
-    "files": 66,
-    "bytes": 26566625
+    "files": 67,
+    "bytes": 26566949
   },
   "notebook": {
     "cells": 33,
@@ -19,7 +19,20 @@
     "hybrid_accuracy": 0.7348484848484849,
     "hybrid_macro_f1": 0.7339569603511245,
     "alpha": 0.55,
-    "test_rows": 1320
+    "test_rows": 1320,
+    "paired_comparison": {
+      "frames": 1320,
+      "correct": {
+        "rf": 772,
+        "cnn": 948,
+        "hybrid": 970
+      },
+      "both_correct": 910,
+      "cnn_only": 38,
+      "hybrid_only": 60,
+      "both_incorrect": 312,
+      "gain_percentage_points": 1.6666666666666667
+    }
   },
   "report": {
     "pages": 44,
