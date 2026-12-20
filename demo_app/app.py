@@ -294,7 +294,7 @@ with control_column:
         pd.DataFrame(
             [
                 {"Block": "RF", "Scale": "400 trees", "Role": "18 DSP features"},
-                {"Block": "CNN", "Scale": f"{models.parameter_count:,} parameters", "Role": "I/Q, magnitude, phase"},
+                {"Block": "CNN", "Scale": f"{models.parameter_count:,} parameters", "Role": "I/Q, magnitude, sine of phase change"},
                 {"Block": "Fusion", "Scale": f"alpha={models.alpha_cnn:.2f}", "Role": "Weighted probability mean"},
             ]
         ),

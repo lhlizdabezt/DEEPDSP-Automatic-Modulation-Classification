@@ -1,10 +1,6 @@
 # DEEPDSP-AMC Demo App
 
-This Streamlit workbench runs the two trained branches released with the project:
-
-- Random Forest on 18 handcrafted DSP features;
-- CompactIQCNN on I, Q, magnitude, and phase-difference channels;
-- weighted probability fusion with `alpha_cnn = 0.55`.
+The Streamlit app classifies simulated radio signals. It combines a random forest trained on 18 signal features with a 1D CNN that reads I, Q, magnitude and the sine of the phase difference between consecutive samples. The CNN contributes 55% of the final class probability.
 
 ## Recommended Windows launch
 
@@ -20,7 +16,7 @@ py -3.14 -m venv .venv
 
 The `--requirement` or `-r` flag is required when installing from a requirements file.
 
-The app loads models from `models/`. Every displayed signal, prediction, probability, and log entry is computed when the user runs an experiment; no result is staged for display.
+Use the original project model files in `models/`. The app computes each signal and prediction when you run an experiment.
 
 ## Suggested demonstration
 
@@ -30,5 +26,4 @@ The app loads models from `models/`. Every displayed signal, prediction, probabi
 4. Open the feature, channel-parameter, and execution-log tabs.
 5. Choose **Sweep all six classes** for a six-frame spot check at the selected SNR.
 
-The sweep is an interactive demonstration, not a substitute for the fixed 1,320-frame test-set evaluation reported by the project.
-
+The sweep shows six examples. For the full comparison on 1,320 synthetic test frames, follow the [replay guide](../REPLAY.md).

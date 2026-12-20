@@ -4,7 +4,7 @@
 
 # DEEPDSP-AMC
 
-Automatic modulation classification using digital signal processing, machine learning, and deep learning
+Automatic modulation classification from simulated I/Q samples
 
 [![Validation](https://github.com/lhlizdabezt/DEEPDSP-Automatic-Modulation-Classification/actions/workflows/validate.yml/badge.svg)](https://github.com/lhlizdabezt/DEEPDSP-Automatic-Modulation-Classification/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/lhlizdabezt/DEEPDSP-Automatic-Modulation-Classification?display_name=tag&style=flat-square)](https://github.com/lhlizdabezt/DEEPDSP-Automatic-Modulation-Classification/releases)
@@ -17,63 +17,46 @@ Automatic modulation classification using digital signal processing, machine lea
 
 </div>
 
-DEEPDSP-AMC identifies six modulation formats from short segments of a simulated radio signal. A random forest uses 18 signal features. A one-dimensional convolutional neural network (CNN) learns from samples. The combined classifier averages their predicted probabilities using weights selected on a separate validation set.
+DEEPDSP-AMC identifies six digital modulation formats from 256 complex samples. A random forest uses 18 signal features. A one-dimensional convolutional neural network (CNN) learns from the in-phase and quadrature samples, their magnitude, and the sine of the phase change between samples.
 
-> [!IMPORTANT]
-> The dataset is synthetic and controlled. The reported results do not claim validation on SDR captures, live radio hardware, or field channels.
-
-## Project record
-
-| Field | Verified value |
-|---|---|
-| Student | Luong Hai Long |
-| Program | Electronics and Telecommunications |
-| Institution | VNUHCM-University of Science |
-| Course | Digital Signal Processing Laboratory |
-| Class | 24DTV_DKD2 |
-| Instructor | Huynh Quoc Thinh, M.Sc. |
-| Reproducibility seed | `22207056` |
-| Signal classes | BPSK, QPSK, 8PSK, 16QAM, 2FSK, 4FSK |
+On **1,320 held-out synthetic frames**, combining the two models gave 970 correct predictions. The CNN alone got 948 right. The [one-page comparison](results/paired.pdf) shows which classes benefited. Performance on radio recordings remains untested.
 
 ## System design
 
 ```mermaid
-flowchart LR
-    A[Synthetic I Q frame] --> B[RRC pulse shaping]
-    B --> C[Two ray channel CFO and AWGN]
-    C --> D[18 DSP features]
-    C --> E[Four channel signal tensor]
-    D --> F[Random Forest]
-    E --> G[Compact 1D CNN]
-    F --> H[Weighted probability fusion]
-    G --> H
-    H --> I[Six class decision]
+flowchart TD
+    A[PSK and QAM symbols] --> B[Root-raised-cosine filter]
+    C[FSK tones] --> D[Continuous phase accumulation]
+    B --> E[Two-ray channel with offsets and noise]
+    D --> E
+    E --> F[18 signal features]
+    E --> G[Four sample channels]
+    F --> H[Random forest]
+    G --> I[1D CNN]
+    H --> J[Weighted class probabilities]
+    I --> J
+    J --> K[Predicted modulation]
 ```
 
-Each frame contains 256 complex samples at eight samples per symbol. The simulation spans SNR values from -12 dB to 18 dB in 3 dB increments and generates 6,600 balanced frames. SNR is used for generation and stratification, not as a classifier input.
+The [signal generator](demo_app/dsp_engine.py) produces 100 frames per class at each of 11 signal-to-noise ratios (SNRs) from −12 to 18 dB. All six formats use eight samples per symbol. Each frame passes through a two-ray channel with frequency, phase and timing offsets, followed by additive white Gaussian noise. The classifiers receive no SNR labels.
 
-## Measured results
+The experiment used 4,488 frames for training, 792 for validation and 1,320 for testing. Each split preserved the class and SNR proportions. The best validation macro F1 score among 21 candidate mixtures gave a weight of 0.55 for the CNN and 0.45 for the forest.
 
-All values below come from the fixed 1,320-frame test split. The fusion coefficient was selected on validation data and locked before test evaluation.
+## Test results
 
-| Method | Accuracy | Macro F1 | Model detail |
-|---|---:|---:|---|
-| Random Forest | 58.48% | 58.17% | 400 trees, 18 DSP features |
-| CompactIQCNN | 71.82% | 72.01% | 81,030 trainable parameters |
-| Hybrid | **73.48%** | **73.40%** | CNN weight `0.55` |
-
-The hybrid reaches 90.00% accuracy at 9 dB and 93.33% at 15 dB and 18 dB. At -12 dB, accuracy falls to 28.33%, which makes the low-SNR limitation explicit.
+| Method | Correct out of 1,320 | Accuracy | Macro F1 |
+|---|---:|---:|---:|
+| Random forest, 400 trees | 772 | 58.48% | 58.17% |
+| CompactIQCNN, 81,030 parameters | 948 | 71.82% | 72.01% |
+| Hybrid | **970** | **73.48%** | **73.40%** |
 
 ### Which predictions changed?
 
-The CNN classified 948 frames correctly. The combined model classified 970 correctly. It recovered 60 CNN errors but missed 38 frames the CNN had classified correctly. The net gain was **22 of 1,320 frames**, or **1.67 percentage points** calculated before rounding.
+The hybrid corrected 60 CNN errors and introduced 38 new errors. The net gain was **22 of 1,320 frames**, or **1.67 percentage points** calculated before rounding. Of the 312 frames that both models missed, they chose different wrong labels on 32.
 
-| CNN prediction | Hybrid correct | Hybrid incorrect |
-| --- | ---: | ---: |
-| Correct | 910 | 38 |
-| Incorrect | 60 | 312 |
+[![Correct predictions by modulation class. Combining the models produced 11 more correct 8PSK decisions and one more correct QPSK decision across 220 test frames per class.](assets/readme/paired.png)](results/paired.pdf)
 
-Run `python qa/compare_predictions.py` from the repository root with Python 3.10 or later. It needs no extra packages. The [script](qa/compare_predictions.py) reads the [saved predictions](results/test_predictions.csv), checks frame IDs and the 66 class and signal-to-noise ratio (SNR) groups, and recomputes accuracy and macro F1 for all three models. It also checks the combined model at each SNR against the [recorded metrics](results/metrics.json). This comparison uses one fixed synthetic test split.
+Confusion between QPSK and 8PSK accounted for 134 of the hybrid model’s 350 errors. Signal quality also mattered. It classified 34 of 120 frames correctly at −12 dB, 108 of 120 at 9 dB and 112 of 120 at 18 dB.
 
 <table>
   <tr>
@@ -86,11 +69,17 @@ Run `python qa/compare_predictions.py` from the repository root with Python 3.10
   </tr>
 </table>
 
+## Reproduce the comparison
+
+1. From the repository root, run `python -B qa/compare_predictions.py` with Python 3.10 or later. This standard-library check reads the [predictions](results/test_predictions.csv) and recomputes the [metrics](results/metrics.json).
+2. To reconstruct all 6,600 frames and reproduce the predictions, follow the [CPU replay guide](REPLAY.md). It covers the Python environment, independent forest fit, saved CNN weights, validation search, and checks against each test frame.
+3. To train both models from the beginning, use the [executed notebook](#reproduce-the-notebook). A fresh training run may differ across platforms.
+
 ## Interactive workbench
 
 ![DEEPDSP AMC Streamlit workbench](assets/readme/demo_app_english.png)
 
-The app generates a fresh frame from the displayed seed, applies the documented channel, extracts the DSP representation, runs both trained models, fuses the probabilities, and updates the plots and execution log. It does not display stored predictions.
+The app generates one frame from the displayed seed. Change the SNR to inspect how the constellation and predicted class probabilities change. The app runs the two saved models for each request.
 
 ### Windows quick start
 
@@ -100,7 +89,7 @@ The app generates a fresh frame from the displayed seed, applies the documented 
 4. Wait for the isolated environment to install on the first run.
 5. Open `http://localhost:8501` if the browser does not open automatically.
 
-Manual PowerShell equivalent:
+To start the app manually, open PowerShell at the repository root.
 
 ```powershell
 cd demo_app
@@ -111,14 +100,16 @@ py -3.14 -m venv .venv
 
 ## Reproduce the notebook
 
+Use a separate checkout and open PowerShell at the repository root. This keeps regenerated figures and model files apart from the submission.
+
 ```powershell
-py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --requirement requirements.txt
-.\.venv\Scripts\python.exe -m ipykernel install --user --name deepdsp-amc
-.\.venv\Scripts\python.exe -m jupyter nbconvert --execute --to notebook --inplace --ExecutePreprocessor.kernel_name=deepdsp-amc notebooks\24DTV_DKD2_22207056_LuongHaiLong_SourceCode_AMC.ipynb
+py -3.14 -m venv ..\deepdsp-env
+..\deepdsp-env\Scripts\python.exe -m pip install --requirement requirements.txt
+..\deepdsp-env\Scripts\python.exe -m ipykernel install --user --name deepdsp-amc
+..\deepdsp-env\Scripts\python.exe -m jupyter nbconvert --execute --to notebook --output replay.ipynb --output-dir .. --ExecutePreprocessor.kernel_name=deepdsp-amc notebooks\24DTV_DKD2_22207056_LuongHaiLong_SourceCode_AMC.ipynb
 ```
 
-Training is CPU-compatible. The released run used Python 3.14.3 and PyTorch 2.11 CPU. Exact package versions are pinned in [requirements.txt](requirements.txt).
+The original run used Python 3.14.3 and PyTorch 2.11 on the CPU. The notebook selects CUDA when available. Exact package versions are pinned in [requirements.txt](requirements.txt).
 
 ## Repository map
 
@@ -127,7 +118,7 @@ Training is CPU-compatible. The released run used Python 3.14.3 and PyTorch 2.11
 | `notebooks/` | Executed research notebook with embedded outputs |
 | `src/` | Linear Python export of the notebook workflow |
 | `demo_app/` | English Streamlit interface, inference engine, and compressed models |
-| `results/` | Metrics, training history, and test predictions |
+| `results/` | Per-class comparison, metrics, training history and test predictions |
 | `assets/figures/` | Original report figures retained for auditability |
 | `assets/readme/` | English figures and interface capture used here |
 | `report/` | Typst source for the submitted academic report |
@@ -139,7 +130,7 @@ Course-submission artifacts retain their original language and formatting to pre
 
 ## Validation
 
-To check the published notebook, report, models, and figures, run the following commands from the repository root.
+From a clean checkout, use a Python environment outside the repository for these checks.
 
 ```powershell
 py -3.14 -m pip install pypdf pillow
@@ -147,14 +138,11 @@ py -3.14 -B qa\test_comparison.py -v
 py -3.14 -B qa\validate_repository.py
 ```
 
-The validator checks notebook execution state, embedded outputs, fixed metrics, report pagination and text extraction, figure integrity, model packaging, source markers for live inference, banner safety, file-size limits, and repository hygiene. It also compares all three classifiers on the same 1,320 frames.
+The validator checks saved notebook outputs, model files, report text, images and test predictions. Run the [separate replay](REPLAY.md) to verify inference.
 
-## Limitations and next work
+## Limitations
 
-- Controlled simulation cannot reproduce every oscillator, converter, antenna, interference, clipping, DC-offset, and time-varying channel effect.
-- QPSK and 8PSK remain difficult at low SNR under phase and frequency disturbance.
-- Per-SNR values use finite test strata and should not be treated as confidence-bounded field estimates.
-- A future test could use labeled RTL-SDR or USRP captures with the model weights and decision rules fixed in advance.
+The experiment uses a single synthetic split with 120 test frames per SNR. A receiver test would need independent, labeled radio captures spanning multiple devices and channel conditions, with the model weights and decision rule fixed in advance.
 
 ## Frequently asked questions
 
@@ -167,7 +155,7 @@ No. SNR controls signal generation and dataset stratification. The classifiers r
 <details>
 <summary><strong>Why combine Random Forest and CNN outputs?</strong></summary>
 
-The branches encode different evidence. Random Forest uses explicit amplitude, phase, moment, crossing, and spectral statistics; the CNN learns local structure from I, Q, magnitude, and phase-difference channels. Validation selected a CNN weight of 0.55.
+The forest uses whole-frame statistics such as amplitude variation and spectral spread. The CNN learns patterns in the sequence of samples. The weighted average improved accuracy on this test split.
 </details>
 
 <details>
@@ -184,13 +172,12 @@ No. Cite them only as results for the documented synthetic experiment. Real-radi
 
 ## Author
 
-Luong Hai Long studies Electronics and Telecommunications at VNUHCM-University of Science, with project interests in signal processing, machine learning, computer vision, embedded systems, and wireless communications.
+Luong Hai Long developed this individual project for the Digital Signal Processing Laboratory at the University of Science, Vietnam National University Ho Chi Minh City.
 
 [LinkedIn](https://www.linkedin.com/in/lhlizdabezt) | [YouTube](https://www.youtube.com/@lhlizdabezt) | [Facebook](https://www.facebook.com/wageseadrake) | [Instagram](https://www.instagram.com/lhlizdabezt) | [TikTok](https://www.tiktok.com/@wageseadrake) | [Email](mailto:luonghailong.work@gmail.com)
 
-For academic correspondence: [22207056@student.hcmus.edu.vn](mailto:22207056@student.hcmus.edu.vn). Phone and Zalo: [+84 988 114 708](tel:+84988114708).
+[University email](mailto:22207056@student.hcmus.edu.vn) | [+84 988 114 708](tel:+84988114708) | [WhatsApp](https://wa.me/84988114708) | [Zalo](https://zalo.me/84988114708)
 
 ## Citation
 
 Use the metadata in [CITATION.cff](CITATION.cff) and identify the repository version or release tag. See [NOTICE.md](NOTICE.md) for the academic-scope boundary.
-

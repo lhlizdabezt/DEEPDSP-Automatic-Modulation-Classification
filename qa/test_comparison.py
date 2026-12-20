@@ -4,7 +4,7 @@ import json
 import unittest
 from copy import deepcopy
 
-from compare_predictions import RESULTS, compare
+from compare_predictions import LABELS, MODELS, RESULTS, compare, verify_replay
 
 
 class TestComparison(unittest.TestCase):
@@ -19,6 +19,40 @@ class TestComparison(unittest.TestCase):
         self.assertEqual(report["correct"], {"cnn": 948, "rf": 772, "hybrid": 970})
         self.assertEqual((report["cnn_only"], report["hybrid_only"]), (38, 60))
         self.assertAlmostEqual(report["gain_percentage_points"], 100 * 22 / 1320)
+
+    def test_class_changes(self):
+        report = compare(self.rows, self.metrics)
+        self.assertEqual(report["different_wrong_labels"], 32)
+        self.assertEqual(report["class_changes"]["8PSK"], {"gained": 25, "lost": 14})
+        self.assertEqual(report["class_changes"]["QPSK"], {"gained": 20, "lost": 19})
+        self.assertEqual(sum(x["gained"] for x in report["class_changes"].values()), 60)
+        self.assertEqual(sum(x["lost"] for x in report["class_changes"].values()), 38)
+
+    def test_replay_integrity(self):
+        indices = [int(r["index"]) for r in self.rows]
+        labels = {i: LABELS.index(r["true_label"]) for i, r in zip(indices, self.rows)}
+        levels = {i: int(r["snr_db"]) for i, r in zip(indices, self.rows)}
+        decisions = {
+            name: [LABELS.index(r[name + "_prediction"]) for r in self.rows] for name in MODELS
+        }
+        verify_replay(self.rows[::-1], indices, labels, levels, decisions)
+        for key, replacement, message in [
+            ("index", "-1", "Test IDs"),
+            ("true_label", "QPSK", "Label mismatch"),
+            ("snr_db", "-3", "SNR mismatch"),
+            *[(name + "_prediction", "QPSK", name + " mismatch") for name in MODELS],
+        ]:
+            damaged = [{**self.rows[0], key: replacement}, *self.rows[1:]]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
+                verify_replay(damaged, indices, labels, levels, decisions)
+
+        # Swapping two IDs preserves every aggregate score but changes the label
+        # attached to each signal. Only the per-frame comparison can detect it.
+        swapped = deepcopy(self.rows)
+        swapped[0]["index"], swapped[1]["index"] = swapped[1]["index"], swapped[0]["index"]
+        self.assertEqual(compare(swapped, self.metrics), compare(self.rows, self.metrics))
+        with self.assertRaisesRegex(ValueError, "Label mismatch"):
+            verify_replay(swapped, indices, labels, levels, decisions)
 
     def test_missing_row(self):
         with self.assertRaisesRegex(ValueError, "20 frames"):

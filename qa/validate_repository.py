@@ -39,6 +39,12 @@ def relative_files() -> list[Path]:
 def check_inventory() -> dict[str, int]:
     required = [
         ROOT / "README.md",
+        ROOT / "REPLAY.md",
+        ROOT / "qa" / "replay_inference.py",
+        ROOT / "qa" / "replay-requirements.txt",
+        ROOT / "results" / "paired.pdf",
+        ROOT / "results" / "paired.typ",
+        ROOT / "assets" / "readme" / "paired.png",
         ROOT / "NOTICE.md",
         ROOT / "CITATION.cff",
         NOTEBOOK,
@@ -127,7 +133,17 @@ def check_report() -> dict[str, object]:
     require(not non_a4, f"Non-A4 report pages: {non_a4}")
     require("22207056" in joined and "DEEPDSP-AMC" in joined, "Report identity text is missing")
     require("yl5Sk6plWXg" in joined, "Published video URL is missing from report text")
-    return {"pages": len(reader.pages), "empty_pages": empty, "page_size": "A4", "text_characters": len(joined)}
+    note = PdfReader(str(ROOT / "results" / "paired.pdf"))
+    require(len(note.pages) == 1, "Expected a one-page model comparison")
+    note_text = note.pages[0].extract_text()
+    require("948" in note_text and "970" in note_text and "8PSK" in note_text, "Comparison text missing")
+    return {
+        "comparison_pages": len(note.pages),
+        "pages": len(reader.pages),
+        "empty_pages": empty,
+        "page_size": "A4",
+        "text_characters": len(joined),
+    }
 
 
 def check_images_and_svg() -> dict[str, object]:
@@ -140,7 +156,7 @@ def check_images_and_svg() -> dict[str, object]:
             image.verify()
         with Image.open(path) as image:
             require(image.width >= 600 and image.height >= 450, f"Image is too small: {path.name} {image.size}")
-            dimensions[str(path.relative_to(ROOT))] = [image.width, image.height]
+            dimensions[path.relative_to(ROOT).as_posix()] = [image.width, image.height]
 
     svg_path = ROOT / "assets" / "deepdsp-amc-banner.svg"
     svg_text = svg_path.read_text(encoding="utf-8")
@@ -195,7 +211,7 @@ def check_source_and_docs() -> dict[str, object]:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     require("Profile Views" not in readme and "komarev" not in readme.lower(), "Profile-view counters belong only in the profile repository")
     require("https://youtu.be/yl5Sk6plWXg" in readme, "Video link is missing from README")
-    public_docs = [ROOT / "README.md", ROOT / "NOTICE.md", ROOT / "demo_app" / "README.md"] + list((ROOT / "docs").glob("*"))
+    public_docs = [ROOT / "README.md", ROOT / "REPLAY.md", ROOT / "NOTICE.md", ROOT / "demo_app" / "README.md"] + list((ROOT / "docs").glob("*"))
     replacement = [path.name for path in public_docs if "\ufffd" in path.read_text(encoding="utf-8")]
     require(not replacement, f"Unicode replacement characters found: {replacement}")
     return {"live_inference": True, "public_documents": len(public_docs), "replacement_characters": 0}
@@ -212,7 +228,7 @@ def main() -> int:
         "source_and_docs": check_source_and_docs(),
     }
     destination = ROOT / "qa" / "validation-report.json"
-    destination.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    destination.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 

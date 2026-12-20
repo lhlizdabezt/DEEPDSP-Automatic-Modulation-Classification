@@ -284,8 +284,8 @@ def resolve_model_dir(app_dir: Path) -> Path:
         ).exists():
             return candidate
     raise FileNotFoundError(
-        "Không tìm thấy rf_dsp_pipeline.joblib và compact_iq_cnn.pt trong demo_app/models "
-        "hoặc artifacts. Hãy chạy notebook trước."
+        "Expected rf_dsp_pipeline.joblib and compact_iq_cnn.pt in demo_app/models "
+        "or artifacts. Check the release files or run the training notebook."
     )
 
 
@@ -296,7 +296,7 @@ def load_models(app_dir: Path) -> ModelBundle:
     checkpoint = torch.load(
         model_dir / "compact_iq_cnn.pt",
         map_location="cpu",
-        weights_only=False,
+        weights_only=True,
     )
     classes = tuple(checkpoint["classes"])
     if classes != CLASSES:
